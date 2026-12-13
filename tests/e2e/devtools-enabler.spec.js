@@ -31,8 +31,10 @@ function serveFixtures() {
 }
 
 async function launchWithExtension(userDataDir, knownExtensionId = null) {
+  // QA_CHANNEL=msedge runs the same suite on Microsoft Edge (Chromium channel)
   const context = await chromium.launchPersistentContext(userDataDir, {
     headless: false, // MV3 extension loading requires headed mode
+    channel: process.env.QA_CHANNEL || undefined,
     args: [
       `--disable-extensions-except=${EXTENSION_PATH}`,
       `--load-extension=${EXTENSION_PATH}`,
