@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Protected-page fixture</title></head>
+<body>
+  <h1>DevTools-blocking fixture</h1>
+  <p>Simulates a site that tries to block DevTools / context menu / copy via preventDefault.</p>
+  <div id="fixture-root" contenteditable="true">editable text</div>
+  <script>
+    // Site handlers that call preventDefault on protected events —
+    // the extension's job is to neutralize these calls.
+    window.__sitePrevented = [];
+    ['contextmenu', 'keydown', 'selectstart', 'copy', 'paste'].forEach(function (type) {
+      window.addEventListener(type, function (e) {
+        // extreme-mode probe: records whether site handlers still ran
+        window.__siteHandlerRan = (window.__siteHandlerRan || []);
+        window.__siteHandlerRan.push(type + '@bubble');
+        e.preventDefault();
+        window.__sitePrevented.push(type);
+      }, false);
+    });
+  </script>
+</body>
+</html>

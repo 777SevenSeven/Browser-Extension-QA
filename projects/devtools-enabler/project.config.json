@@ -1,0 +1,149 @@
+{
+  "$schema": "../project.config.schema.json",
+  "name": "devtools-enabler",
+  "extensionPath": "../../../DevToolsEnabler-audit",
+  "browsers": ["chromium", "firefox", "edge"],
+  "criticalModules": ["functional", "ui", "storage", "analytics", "accessibility"],
+  "features": [
+    {
+      "id": "site-protection-toggle",
+      "name": "Per-site DevTools/context-menu protection toggle (popup ON/OFF with reload confirm)",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": true,
+        "deactivation": true,
+        "interaction": true,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": true,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
+      "id": "extreme-mode",
+      "name": "Extreme mode — suppresses the site's own event handlers via capture-phase stopImmediatePropagation",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": true,
+        "deactivation": true,
+        "interaction": true,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": true,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
+      "id": "activity-log",
+      "name": "Recent blocked-attempts log per tab (session storage, cap 50)",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": true,
+        "deactivation": false,
+        "interaction": true,
+        "persistence": false,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": true,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
+      "id": "block-stats",
+      "name": "Persistent per-domain block counters + reset",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": true,
+        "deactivation": false,
+        "interaction": true,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": true,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
+      "id": "telemetry",
+      "name": "Privacy-first telemetry — dormant unless telemetryEndpoint set; batched value_delivered",
+      "matrix": {
+        "rendering": false,
+        "initialState": true,
+        "activation": true,
+        "deactivation": true,
+        "interaction": true,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": false,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
+      "id": "i18n-popup",
+      "name": "Localized popup UI (11 locales, __MSG_ manifest strings, RTL for ar)",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": false,
+        "deactivation": false,
+        "interaction": false,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": true,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
+      "id": "visual-state",
+      "name": "Toolbar icon/title per tab (OFF/ON/EX)",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": true,
+        "deactivation": true,
+        "interaction": false,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": false,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
+      "id": "unsupported-pages",
+      "name": "Guard: no injection on chrome://, extension pages, web stores, about:",
+      "matrix": {
+        "rendering": false,
+        "initialState": true,
+        "activation": true,
+        "deactivation": false,
+        "interaction": false,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": false,
+        "compatibility": true,
+        "regression": true
+      }
+    }
+  ],
+  "analytics": {
+    "eventsPath": "../../DevToolsEnabler-audit/docs/product-analytics.md"
+  },
+  "simulatedSites": ["../../fixtures/simulated-sites"]
+}
