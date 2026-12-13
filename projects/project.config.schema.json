@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Browser Extension QA project config",
+  "type": "object",
+  "required": ["name", "extensionPath", "browsers", "features"],
+  "properties": {
+    "name": { "type": "string" },
+    "extensionPath": { "type": "string", "description": "Path to the unpacked extension under test" },
+    "browsers": {
+      "type": "array",
+      "items": { "enum": ["chromium", "firefox", "edge"] }
+    },
+    "criticalModules": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "features": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "matrix"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "matrix": {
+            "type": "object",
+            "description": "11-category feature matrix; all categories required before release-check"
+          }
+        }
+      }
+    },
+    "analytics": {
+      "type": "object",
+      "properties": {
+        "eventsPath": { "type": "string" }
+      }
+    },
+    "simulatedSites": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}

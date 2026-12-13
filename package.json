@@ -1,0 +1,23 @@
+{
+  "name": "browser-extension-qa",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agent-oriented QA framework for browser extensions: functional, UI, storage, analytics, accessibility, cross-browser and regression testing with evidence-backed reports.",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup/index.mjs",
+    "test": "node scripts/run-tests/index.mjs",
+    "test:unit": "vitest run tests/unit",
+    "test:e2e": "playwright test",
+    "report": "node scripts/generate-report/index.mjs",
+    "lint": "eslint ."
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.10.2",
+    "@playwright/test": "^1.49.0",
+    "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

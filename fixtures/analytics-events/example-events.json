@@ -1,0 +1,6 @@
+{
+  "feature_toggled": {
+    "feature": "string",
+    "state": "on|off"
+  }
+}

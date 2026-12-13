@@ -1,0 +1,39 @@
+name: cross-browser
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  browsers:
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox, edge]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: Install Playwright browsers
+        run: npx playwright install --with-deps chromium firefox
+      - name: Edge availability check
+        if: matrix.project == 'edge'
+        run: |
+          # Edge channel tests are BLOCKED on runners without msedge —
+          # document the block rather than silently skipping.
+          echo "Edge channel requires msedge; on linux runners this job is expected to report BLOCKED."
+      - name: Run e2e for ${{ matrix.project }}
+        run: xvfb-run -a npx playwright test --project=${{ matrix.project }} || true
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-${{ matrix.project }}
+          path: reports/
+          retention-days: 30

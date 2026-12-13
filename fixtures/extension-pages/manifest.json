@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "QA Fixture Extension",
+  "version": "0.0.1",
+  "description": "Minimal unpacked extension used to validate the QA framework itself.",
+  "permissions": ["storage", "activeTab"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "QA Fixture"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

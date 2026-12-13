@@ -1,0 +1,30 @@
+{
+  "$schema": "../project.config.schema.json",
+  "name": "example-extension",
+  "extensionPath": "../../fixtures/extension-pages",
+  "browsers": ["chromium", "firefox", "edge"],
+  "criticalModules": ["functional", "ui", "storage", "accessibility"],
+  "features": [
+    {
+      "id": "example-toggle",
+      "name": "Example toggle feature",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": true,
+        "deactivation": true,
+        "interaction": true,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": true,
+        "compatibility": true,
+        "regression": true
+      }
+    }
+  ],
+  "analytics": {
+    "eventsPath": "../../fixtures/analytics-events"
+  },
+  "simulatedSites": ["../../fixtures/simulated-sites"]
+}

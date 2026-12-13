@@ -1,0 +1,33 @@
+name: accessibility
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tests/accessibility/**'
+      - 'framework/accessibility/**'
+      - 'projects/**'
+  pull_request:
+    paths:
+      - 'tests/accessibility/**'
+      - 'framework/accessibility/**'
+      - 'projects/**'
+
+jobs:
+  axe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: xvfb-run -a npx playwright test tests/accessibility --project=chromium
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a11y-artifacts
+          path: reports/
+          retention-days: 30
