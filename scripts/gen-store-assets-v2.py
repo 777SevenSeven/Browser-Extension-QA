@@ -256,6 +256,42 @@ TILES = {
    trust='★ Destaque na Softonic · Feito para a comunidade e confiado por ela'),
 }
 
+# Search/browse preview thumbnails (small promo tile) — giant bold statement,
+# literally what it fixes, no imagery. This is what users see in results.
+PREVIEW = {
+ 'en': dict(
+   big='F12 NOT WORKING?',
+   big2='RIGHT-CLICK DEAD?',
+   sub='DevTools Enabler restores them — one click, per tab.'),
+ 'pt-BR': dict(
+   big='F12 NÃO FUNCIONA?',
+   big2='CLIQUE DIREITO TAMBÉM?',
+   sub='O DevTools Enabler restaura tudo — um clique, por aba.'),
+}
+
+def render_preview(W, H, p):
+    img = Image.new('RGB', (W, H), (24, 28, 38))  # dark — max contrast for bold text
+    d = ImageDraw.Draw(img)
+    for x in range(16, W, 64):
+        for y in range(16, H, 64):
+            d.ellipse([x, y, x + 2, y + 2], fill=(45, 52, 68))
+    d.text((20, 16), '⚡ DevTools Enabler', font=font(13, True), fill=(150, 158, 175))
+    # giant bold lines, auto-fit to width
+    f = font(int(H * 0.30), True)
+    while (d.textlength(p['big'], font=f) > W - 36 or d.textlength(p['big2'], font=f) > W - 36) and f.size > 18:
+        f = font(f.size - 2)
+    y = (H - (f.size * 1.35 * 2 + int(H * 0.11))) / 2
+    for ln, col in ((p['big'], (255, 255, 255)), (p['big2'], ACCENT)):
+        d.text(((W - d.textlength(ln, font=f)) / 2, y), ln, font=f, fill=col)
+        y += int(f.size * 1.35)
+    sf = font(int(H * 0.075))
+    sw = d.textlength(p['sub'], font=sf)
+    while sw > W - 36 and sf.size > 10:
+        sf = font(sf.size - 1)
+        sw = d.textlength(p['sub'], font=sf)
+    d.text(((W - sw) / 2, y + 10), p['sub'], font=sf, fill=(190, 197, 214))
+    return img
+
 def render_tile(W, H, t):
     # Flow layout with measured heights — shrink everything until it fits.
     img = None
@@ -339,12 +375,12 @@ def main():
     for locale, t in TILES.items():
         d = os.path.join(OUT_EDGE, locale)
         os.makedirs(d, exist_ok=True)
-        render_tile(440, 280, t).save(os.path.join(d, 'small-tile.png'), 'PNG')
+        render_preview(440, 280, PREVIEW[locale]).save(os.path.join(d, 'small-tile.png'), 'PNG')
         render_tile(1400, 560, t).save(os.path.join(d, 'large-tile.png'), 'PNG')
         # CWS promo tiles — same card, dedicated folder
         d2 = os.path.join(OUT_EDGE.replace('edge-store', 'cws-store'), locale)
         os.makedirs(d2, exist_ok=True)
-        render_tile(440, 280, t).save(os.path.join(d2, 'small-tile.png'), 'PNG')
+        render_preview(440, 280, PREVIEW[locale]).save(os.path.join(d2, 'small-tile.png'), 'PNG')
         render_tile(1400, 560, t).save(os.path.join(d2, 'large-tile.png'), 'PNG')
         print(f'{locale} tiles saved (edge + cws)')
 
