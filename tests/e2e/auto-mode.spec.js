@@ -77,7 +77,7 @@ const observerState = (page) => page.evaluate(() => ({
 }));
 
 async function resetAutoState(worker) {
-  await swSet(worker, { enabledSites: {}, extremeSites: {}, autoBlockedSites: {}, autoMode: true });
+  await swSet(worker, { enabledSites: {}, extremeSites: {}, autoBlockedSites: {}, autoMode: true, detectedSites: {} });
 }
 
 test.describe('devtools-enabler auto-mode', () => {
@@ -261,8 +261,46 @@ test.describe('devtools-enabler auto-mode', () => {
     await page.close();
   });
 
-  test('GET_STATE exposes autoMode/autoBlocked for future popup UI', async () => {
-    await swSet(worker, { autoBlockedSites: { '127.0.0.1': { at: 1, source: 'user' } } });
+  test('detection with protection OFF records domain in detectedSites history', async () => {
+    await swSet(worker, { autoBlockedSites: { '127.0.0.1': { at: Date.now(), source: 'user' } } });
+    const page = await context.newPage();
+    await page.goto(`${base}/protected-page.html`);
+    await page.waitForFunction(() => window.__dte_observer_installed === true, null, { timeout: 10000 });
+
+    await dispatchProtected(page, 'contextmenu');
+    await dispatchProtected(page, 'selectstart');
+    await dispatchProtected(page, 'copy');
+    await page.waitForTimeout(1000);
+
+    const detected = await swGet(worker, 'detectedSites');
+    expect(detected['127.0.0.1']).toBeTruthy();
+    expect(detected['127.0.0.1'].count).toBeGreaterThanOrEqual(1);
+    expect(detected['127.0.0.1'].lastSeen).toBeGreaterThan(0);
+    const enabled = await swGet(worker, 'enabledSites');
+    expect(enabled?.['127.0.0.1']).toBeUndefined();
+    await page.close();
+  });
+
+  test('auto-activation does NOT record the domain as detected-OFF', async () => {
+    const page = await context.newPage();
+    await page.goto(`${base}/protected-page.html`);
+    await page.waitForFunction(() => window.__dte_observer_installed === true, null, { timeout: 10000 });
+
+    await dispatchProtected(page, 'contextmenu');
+    await dispatchProtected(page, 'selectstart');
+    await dispatchProtected(page, 'copy');
+    await page.waitForFunction(() => window.__dte_installed === true, null, { timeout: 10000 });
+
+    const detected = await swGet(worker, 'detectedSites');
+    expect(detected?.['127.0.0.1']).toBeUndefined();
+    await page.close();
+  });
+
+  test('GET_STATE exposes autoMode/autoBlocked/detected for popup UI', async () => {
+    await swSet(worker, {
+      autoBlockedSites: { '127.0.0.1': { at: 1, source: 'user' } },
+      detectedSites: { '127.0.0.1': { count: 3, lastSeen: 5 }, 'example.com': { count: 1, lastSeen: 9 } }
+    });
     const popup = await context.newPage();
     await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
     const state = await popup.evaluate(() => {
@@ -272,6 +310,8 @@ test.describe('devtools-enabler auto-mode', () => {
     });
     expect(state.autoMode).toBe(true);
     expect(state.autoBlocked).toBe(true);
+    expect(state.detected.count).toBe(2);
+    expect(state.detected.hosts[0]).toBe('example.com'); // sorted by lastSeen desc
     await popup.close();
   });
 });
