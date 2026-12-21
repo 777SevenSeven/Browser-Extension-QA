@@ -257,43 +257,75 @@ TILES = {
 }
 
 def render_tile(W, H, t):
-    img = Image.new('RGB', (W, H), BG)
-    d = ImageDraw.Draw(img)
-    for x in range(20, W, 70):
-        for y in range(20, H, 70):
-            d.ellipse([x, y, x + 2, y + 2], fill=(238, 231, 214))
-    d.text((36, 28), '⚡ DevTools Enabler', font=font(22, True), fill=INK)
-    y = 90 if H > 400 else 56
-    y = draw_centered(d, W, t['headline'], y, font(int(H * 0.11), True), INK, W - 80)
-    y += 10
-    y = draw_centered(d, W, t['sub'], y, font(int(H * 0.045)), MUTED, W - 100)
-    kf = font(int(H * 0.048))
-    gap = 12
-    total = sum(d.textlength(c, font=kf) + 30 for c in t['chips']) + gap * (len(t['chips']) - 1)
-    while total > W - 60 and kf.size > 11:
-        kf = font(kf.size - 2)
-        total = sum(d.textlength(c, font=kf) + 30 for c in t['chips']) + gap * (len(t['chips']) - 1)
-    cx = (W - total) / 2
-    cy = y + int(H * 0.09)
-    for c in t['chips']:
-        cx += chip(d, cx, cy, c, kf) + gap
-    mv, ml = t['metric']
-    vf = font(int(H * 0.14), True)
-    lf = font(int(H * 0.04))
-    my = cy + int(H * 0.16)
-    vw = d.textlength(mv, font=vf)
-    d.text(((W - vw) / 2, my), mv, font=vf, fill=(190, 110, 0))
-    lw = d.textlength(ml, font=lf)
-    d.text(((W - lw) / 2, my + vf.size + 6), ml, font=lf, fill=MUTED)
-    tf = font(int(H * 0.035), True)
-    ty = H - int(H * 0.16)
-    tw = d.textlength(t['trust'], font=tf)
-    d.text(((W - tw) / 2, ty), t['trust'], font=tf, fill=SOFT)
-    fy = ty + int(H * 0.09)
-    flag_row(img, fy, size=int(H * 0.07))
-    osf = font(int(H * 0.032))
-    ow = d.textlength(OS_LIST, font=osf)
-    d.text(((W - ow) / 2, fy + int(H * 0.11)), OS_LIST, font=osf, fill=MUTED)
+    # Flow layout with measured heights — shrink everything until it fits.
+    img = None
+    for scale in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5):
+        img = Image.new('RGB', (W, H), BG)
+        d = ImageDraw.Draw(img)
+        for x in range(20, W, 70):
+            for y in range(20, H, 70):
+                d.ellipse([x, y, x + 2, y + 2], fill=(238, 231, 214))
+        s = lambda v: max(9, int(v * scale))
+        d.text((36 * scale + 8, 24 * scale), '⚡ DevTools Enabler', font=font(s(22), True), fill=INK)
+
+        hf = font(s(int(H * 0.11)), True)
+        hlines = wrap(t['headline'], hf, W - 80, d)
+        y = (70 * scale + 14) if H > 400 else (44 * scale + 8)
+        for ln in hlines:
+            lw = d.textlength(ln, font=hf)
+            d.text(((W - lw) / 2, y), ln, font=hf, fill=INK)
+            y += int(hf.size * 1.3)
+        y += 6 * scale
+
+        sf = font(s(int(H * 0.045)))
+        for ln in wrap(t['sub'], sf, W - 100, d):
+            lw = d.textlength(ln, font=sf)
+            d.text(((W - lw) / 2, y), ln, font=sf, fill=MUTED)
+            y += int(sf.size * 1.35)
+        y += 10 * scale
+
+        kf = font(s(int(H * 0.048)))
+        gap = 12 * scale
+        kws = list(t['chips'])
+        while True:
+            widths = [d.textlength(c, font=kf) + 36 * scale for c in kws]
+            total = sum(widths) + gap * (len(kws) - 1)
+            if total <= W - 40 or kf.size <= 9:
+                break
+            kf = font(kf.size - 1)
+        cx = (W - total) / 2
+        cy = y
+        hh = int(kf.size * 1.9)
+        for i, c in enumerate(kws):
+            w = d.textlength(c, font=kf) + 36 * scale
+            d.rounded_rectangle([cx, cy, cx + w, cy + hh], hh // 2, fill=CARD, outline=(222, 226, 234), width=2)
+            d.text((cx + 18 * scale, cy + (hh - kf.size) // 2 - 2), c, font=kf, fill=INK)
+            cx += w + gap
+        y = cy + hh + 12 * scale
+
+        mv, ml = t['metric']
+        vf = font(s(int(H * 0.14)), True)
+        lf = font(s(int(H * 0.04)))
+        vw = d.textlength(mv, font=vf)
+        d.text(((W - vw) / 2, y), mv, font=vf, fill=(190, 110, 0))
+        y += vf.size + 4
+        lw = d.textlength(ml, font=lf)
+        d.text(((W - lw) / 2, y), ml, font=lf, fill=MUTED)
+        y += lf.size + 14 * scale
+
+        tf = font(s(int(H * 0.035)), True)
+        flag_size = s(int(H * 0.07))
+        osf = font(s(int(H * 0.032)))
+        stack_h = int(tf.size * 1.3) + 12 + flag_size + 8 + int(osf.size * 1.4) + 14
+        ty = H - stack_h - 6
+        if y <= ty:
+            tw = d.textlength(t['trust'], font=tf)
+            d.text(((W - tw) / 2, ty), t['trust'], font=tf, fill=SOFT)
+            fy = ty + int(tf.size * 1.3) + 12
+            flag_row(img, fy, size=flag_size)
+            ow = d.textlength(OS_LIST, font=osf)
+            d.text(((W - ow) / 2, fy + flag_size + 8), OS_LIST, font=osf, fill=MUTED)
+            return img
     return img
 
 def main():
@@ -309,7 +341,20 @@ def main():
         os.makedirs(d, exist_ok=True)
         render_tile(440, 280, t).save(os.path.join(d, 'small-tile.png'), 'PNG')
         render_tile(1400, 560, t).save(os.path.join(d, 'large-tile.png'), 'PNG')
-        print(f'{locale} tiles saved')
+        # CWS promo tiles — same card, dedicated folder
+        d2 = os.path.join(OUT_EDGE.replace('edge-store', 'cws-store'), locale)
+        os.makedirs(d2, exist_ok=True)
+        render_tile(440, 280, t).save(os.path.join(d2, 'small-tile.png'), 'PNG')
+        render_tile(1400, 560, t).save(os.path.join(d2, 'large-tile.png'), 'PNG')
+        print(f'{locale} tiles saved (edge + cws)')
+
+    # Social/repo preview banner 1280x640 — same text-only treatment
+    sp = TILES['en']
+    banner = render_tile(1280, 640, dict(
+        headline=sp['headline'], sub=sp['sub'], chips=sp['chips'],
+        metric=sp['metric'], trust=sp['trust']))
+    banner.save(os.path.join(PROJ, 'docs/assets/social-preview.png'), 'PNG')
+    print('social-preview.png')
     print('DONE')
 
 if __name__ == '__main__':
