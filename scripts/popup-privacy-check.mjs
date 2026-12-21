@@ -1,5 +1,5 @@
-// Popup privacy-toggle check: opens the real popup, verifies the telemetry
-// consent switch reflects storage, flips it, and confirms storage + event.
+// Popup privacy-toggle check: discreet stats row, × dismiss persistence,
+// consent toggle writes storage, re-show when consent granted.
 // Usage: node scripts/popup-privacy-check.mjs
 import { chromium } from '@playwright/test';
 import { mkdtempSync } from 'node:fs';
@@ -19,34 +19,45 @@ const context = await chromium.launchPersistentContext(userDataDir, {
 const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 15000 });
 const extensionId = new URL(worker.url()).host;
 
-const page = await context.newPage();
-await page.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
-await page.waitForLoadState('domcontentloaded');
-await page.waitForTimeout(800);
+const openPopup = async () => {
+  const p = await context.newPage();
+  await p.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+  await p.waitForLoadState('domcontentloaded');
+  await p.waitForTimeout(700);
+  return p;
+};
+const store = (keys) => worker.evaluate((k) => chrome.storage.local.get(k), keys);
 
-const toggle = page.locator('#telemetry-toggle');
-console.log('toggle visible:', await toggle.isVisible());
-console.log('initial checked:', await toggle.isChecked());
-console.log('privacy link href:', await page.locator('#privacy-link').getAttribute('href'));
+// 1) Fresh state: row visible (undecided), unchecked, × visible
+let page = await openPopup();
+console.log('row visible:', await page.locator('#privacy-row').isVisible());
+console.log('toggle checked:', await page.locator('#telemetry-toggle').isChecked());
+console.log('dismiss visible:', await page.locator('#telemetry-dismiss').isVisible());
 
-await toggle.check();
-await page.waitForTimeout(600);
-const consent = await worker.evaluate(() => chrome.storage.local.get('telemetryConsent'));
-console.log('after ON → telemetryConsent:', consent.telemetryConsent);
-const q = await worker.evaluate(() => chrome.storage.local.get('telemetryQueue'));
-console.log('queue tail:', JSON.stringify((q.telemetryQueue || []).slice(-2)));
+// 2) × dismisses + persists
+await page.locator('#telemetry-dismiss').click();
+await page.waitForTimeout(300);
+console.log('after × row hidden:', !(await page.locator('#privacy-row').isVisible()));
+console.log('dismissed flag:', (await store(['telemetryRowDismissed'])).telemetryRowDismissed);
+await page.close();
 
-await toggle.uncheck();
-await page.waitForTimeout(600);
-const consent2 = await worker.evaluate(() => chrome.storage.local.get('telemetryConsent'));
-console.log('after OFF → telemetryConsent:', consent2.telemetryConsent);
+// 3) Reopen → still hidden
+page = await openPopup();
+console.log('reopen row visible:', await page.locator('#privacy-row').isVisible());
+await page.close();
 
-// Privacy page renders (local file)
-const pp = await context.newPage();
-await pp.goto(`file:///${resolve(REPO_ROOT, '..', 'DevToolsEnabler-audit', 'docs', 'privacy', 'index.html').replace(/\\/g, '/')}`);
-await pp.waitForTimeout(400);
-console.log('privacy title:', await pp.locator('#title').textContent());
-console.log('sections:', await pp.locator('#content h2').count());
+// 4) Grant consent via storage → row reappears WITHOUT × (active = no dismiss)
+await worker.evaluate(() => chrome.storage.local.set({ telemetryConsent: true }));
+page = await openPopup();
+console.log('consent ON → row visible:', await page.locator('#privacy-row').isVisible());
+console.log('consent ON → toggle checked:', await page.locator('#telemetry-toggle').isChecked());
+console.log('consent ON → × hidden:', !(await page.locator('#telemetry-dismiss').isVisible()));
+
+// 5) Toggle OFF in popup → consent false, × returns
+await page.locator('#telemetry-toggle').uncheck();
+await page.waitForTimeout(500);
+console.log('after OFF consent:', (await store(['telemetryConsent'])).telemetryConsent);
+console.log('after OFF × visible:', await page.locator('#telemetry-dismiss').isVisible());
 
 console.log('browser left open');
 await new Promise(() => {});
