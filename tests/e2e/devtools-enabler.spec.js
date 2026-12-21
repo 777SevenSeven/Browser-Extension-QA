@@ -100,6 +100,8 @@ test.describe('devtools-enabler lifecycle', () => {
     base = `http://127.0.0.1:${server.address().port}`;
     userDataDir = mkdtempSync(join(tmpdir(), 'dte-qa-'));
     ({ context, worker, extensionId } = await launchWithExtension(userDataDir));
+    // Counters are always-on now — never let tests hit real GA4
+    await context.route(/google-analytics\.com|analytics\.google\.com/, (route) => route.abort());
   });
 
   test.afterAll(async () => {
@@ -107,12 +109,12 @@ test.describe('devtools-enabler lifecycle', () => {
     server.close();
   });
 
-  test('fresh install: consent not granted, no enabled sites', async () => {
+  test('fresh install: anonymous counters only, no enabled sites', async () => {
     const enabled = await swGet(worker, 'enabledSites');
     expect(enabled ?? {}).toEqual({});
-    // Transmission gate is consent, not endpoint config — events may queue
-    // locally (built-in GA4 MP endpoint exists) but nothing sends without it.
-    expect(await swGet(worker, 'telemetryConsent')).not.toBe(true);
+    // No consent model and no persistent ID — counters flush anonymously.
+    expect(await swGet(worker, 'telemetryConsent')).toBeUndefined();
+    expect(await swGet(worker, 'telemetryId')).toBeUndefined();
   });
 
   test('enable protection on fixture → preventDefault neutralized → stats+logs recorded', async () => {
@@ -264,7 +266,7 @@ test.describe('devtools-enabler lifecycle', () => {
     await popup.close();
   });
 
-  test('telemetry: consent granted → events POSTed privacy-clean', async () => {
+  test('telemetry: anonymous counters POSTed privacy-clean, no consent gate', async () => {
     // Local collector
     const posts = [];
     const collector = createServer((req, res) => {
@@ -275,61 +277,60 @@ test.describe('devtools-enabler lifecycle', () => {
     await new Promise((r) => collector.listen(0, '127.0.0.1', r));
     const endpoint = `http://127.0.0.1:${collector.address().port}/collect`;
 
-    // Consent is still required — endpoint alone must not flush
-    expect(await swGet(worker, 'telemetryConsent')).not.toBe(true);
-
-    // Enable endpoint → onChanged re-inits (empty flush, consent still false)
+    // No consent model — endpoint alone triggers init+flush of the queue
+    // (events queued earlier, e.g. extension_installed, flush immediately)
     await swSet(worker, { telemetryEndpoint: endpoint });
     await worker.evaluate(() => new Promise((r) => setTimeout(r, 400)));
-    expect(posts.length).toBe(0);
+    expect(posts.length).toBeGreaterThanOrEqual(1);
 
-    // Grant consent → queued events flush to the local collector
-    await swSet(worker, { telemetryConsent: true });
-    await worker.evaluate(() => new Promise((r) => setTimeout(r, 400)));
-
-    // Generate funnel events: re-enable (extension_activated) + 5 value_delivered unblocks
+    // Generate counter events: 5 value_delivered unblocks + a rating via TRACK_EVENT
     const page = await context.newPage();
     await swSet(worker, { enabledSites: { '127.0.0.1': true } });
     await page.goto(`${base}/protected-page.html`);
     await page.waitForFunction(() => window.__dte_installed === true, null, { timeout: 10000 });
 
-    // activation event via the real message path (also confirms reload-injection)
-    const tabId = await findTabId(worker, 'protected-page');
-    const popup = await context.newPage();
-    await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
-    await popup.evaluate(async ({ tabId }) => {
-      await chrome.runtime.sendMessage({ action: 'TOGGLE_SITE', tabId, hostname: '127.0.0.1', enabled: true });
-    }, { tabId });
-    await page.waitForLoadState('load');
-    await page.waitForFunction(() => window.__dte_installed === true, null, { timeout: 10000 });
-    await popup.close();
-
     for (let i = 0; i < 5; i++) await probeEvent(page, 'contextmenu');
     await page.waitForTimeout(400);
+
+    // Disallowed usage events must be rejected by the allowlist; rating allowed.
+    // Messages must come from an extension page — the SW can't message itself.
+    const extPage = await context.newPage();
+    await extPage.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+    await extPage.evaluate(async () => {
+      await chrome.runtime.sendMessage({ action: 'TRACK_EVENT', event: 'onboarding_shown' }).catch(() => {});
+      await chrome.runtime.sendMessage({ action: 'TRACK_EVENT', event: 'prev_version_rating', props: { n: 5 } }).catch(() => {});
+    });
+    await extPage.close();
+    await worker.evaluate(() => new Promise((r) => setTimeout(r, 400)));
 
     // Change endpoint → triggers init+flush of the whole queue
     await swSet(worker, { telemetryEndpoint: endpoint + '?rotate=1' });
     await worker.evaluate(() => new Promise((r) => setTimeout(r, 800)));
 
-    expect(posts.length).toBeGreaterThanOrEqual(1);
+    expect(posts.length).toBeGreaterThanOrEqual(2);
     const payload = JSON.parse(posts[posts.length - 1]);
     expect(typeof payload.id).toBe('string');
-    expect(payload.id).toMatch(/^\d+\.\d+$/); // GA4 client_id format
+    expect(payload.id).toMatch(/^\d+\.\d+$/); // fresh random GA4 client_id per batch
     expect(Array.isArray(payload.events)).toBe(true);
     const names = payload.events.map((e) => e.e);
     expect(names).toContain('value_delivered');
-    expect(names).toContain('extension_activated');
+    expect(names).toContain('prev_version_rating');
+    // Usage/clickstream events must never appear
+    for (const banned of ['onboarding_shown', 'whats_new_viewed', 'page_dismissed', 'review_cta_clicked', 'store_chip_clicked', 'creator_link_clicked', 'telemetry_consent_granted', 'telemetry_consent_declined', 'extension_activated', 'auto_activated']) {
+      expect(names).not.toContain(banned);
+    }
+    const allowedNames = ['extension_installed', 'extension_updated', 'value_delivered', 'prev_version_rating'];
     for (const ev of payload.events) {
-      // base props {v,b,l}; value_delivered may add aggregate count 'n'
-      const allowed = ev.e === 'value_delivered' ? ['b', 'l', 'n', 'v'] : ['b', 'l', 'v'];
-      expect(Object.keys(ev.p).sort()).toEqual(allowed);
-      if (ev.e === 'value_delivered') expect(typeof ev.p.n).toBe('number');
+      expect(allowedNames).toContain(ev.e);
+      // base props {v,b,l}; value_delivered adds 'n', rating adds 'n'
+      const allowed = ['b', 'l', 'n', 'v'];
+      for (const k of Object.keys(ev.p)) expect(allowed).toContain(k);
       expect(JSON.stringify(ev)).not.toMatch(/127\.0\.0\.1|protected-page|localhost/);
     }
     await page.close();
     collector.close();
-    // Revoke consent + drop custom endpoint so later tests can't hit real GA4
-    await swSet(worker, { telemetryConsent: false, telemetryEndpoint: null });
+    // Drop custom endpoint so later tests use the built-in (GA4-blocked) default
+    await swSet(worker, { telemetryEndpoint: null });
   });
 
   test('persistence: enabledSites + blockStats survive context restart', async () => {

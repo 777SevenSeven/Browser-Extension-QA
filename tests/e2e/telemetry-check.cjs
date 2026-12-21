@@ -1,14 +1,15 @@
-// Verificação end-to-end da telemetria GA4:
-// 1) first-run -> clica "Compartilhar estatísticas" (consent)
-// 2) clica numa estrela (prev_version_rating) e num store-chip
-// 3) intercepta os POSTs para google-analytics.com (mp/collect — Measurement Protocol)
-// 4) dump da telemetryQueue em storage.local
+// Verificação end-to-end da telemetria (modelo de contadores anônimos):
+// 1) what's-new -> clica numa estrela (prev_version_rating)
+// 2) força flush via mudança de endpoint
+// 3) intercepta os POSTs para google-analytics.com/mp/collect
+// 4) valida: client_id aleatório por batch, só eventos contadores, sem IDs
 const { chromium } = require('@playwright/test');
 const { mkdtempSync, rmSync } = require('fs');
 const { tmpdir } = require('os');
 const { join, resolve } = require('path');
 
 const EXT = resolve(__dirname, '../../../DevToolsEnabler-audit');
+const MP_URL = 'https://www.google-analytics.com/mp/collect?measurement_id=G-7Q5S6HEQ46&api_secret=-aOelbE1TiKV3kVJRdlVsw';
 
 (async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dte-tel-'));
@@ -40,29 +41,47 @@ const EXT = resolve(__dirname, '../../../DevToolsEnabler-audit');
     await page.goto(`chrome-extension://${id}/src/onboarding/onboarding.html`);
     await page.waitForTimeout(1000);
 
-    // 2) interactions first — events queue locally pre-consent
+    // Privacy regression: consent UI must not exist anymore
+    const consentCount = await page.locator('#consent-section').count();
+    console.log('consent-section count (expect 0):', consentCount);
+
+    // Rating → prev_version_rating queued (only TRACK_EVENT still allowed)
     await page.locator('#rate-card .rate-star').nth(3).click().catch(e => console.log('star click fail:', e.message));
-    await page.waitForTimeout(300);
-    await page.locator('.store-chip[data-store="chrome"]').first().click().catch(() => {});
     await page.waitForTimeout(500);
 
-    // 3) consent grant — storage.onChanged triggers init+flush of the queue
-    await worker.evaluate(async () => {
-      await chrome.storage.local.set({ telemetryConsent: true });
-    });
+    // Force flush via endpoint change (undefined → MP_URL triggers onChanged)
+    await worker.evaluate(async (url) => {
+      await chrome.storage.local.set({ telemetryEndpoint: url });
+    }, MP_URL);
     await page.waitForTimeout(3000);
 
-    // 3) queue dump
+    // queue + retired-keys dump
     const dump = await worker.evaluate(async () => {
-      const d = await chrome.storage.local.get(['telemetryConsent', 'telemetryQueue']);
-      return { consent: d.telemetryConsent, queue: (d.telemetryQueue || []).map(e => ({ e: e.e, p: e.p })) };
+      const d = await chrome.storage.local.get(['telemetryConsent', 'telemetryId', 'telemetryRowDismissed', 'telemetryQueue']);
+      return {
+        retired: { consent: d.telemetryConsent, id: d.telemetryId, dismissed: d.telemetryRowDismissed },
+        queue: (d.telemetryQueue || []).map(e => ({ e: e.e, p: e.p })),
+      };
     });
-    console.log('CONSENT:', dump.consent);
+    console.log('RETIRED KEYS:', JSON.stringify(dump.retired));
     console.log('QUEUE:', JSON.stringify(dump.queue, null, 1));
 
-    // 4) GA4 hits (flush happens at >= TELEMETRY_FLUSH_AT or on consent grant?)
     console.log('GA4 HITS:', hits.length);
-    hits.slice(0, 6).forEach(h => console.log('  ', decodeURIComponent(h).slice(0, 220)));
+    hits.slice(0, 6).forEach(h => console.log('  ', decodeURIComponent(h).slice(0, 400)));
+
+    // Assertions
+    const mpHits = hits.filter(h => h.includes('/mp/collect'));
+    if (mpHits.length === 0) { console.log('FAIL: no mp/collect hit'); process.exitCode = 1; }
+    for (const h of mpHits) {
+      const body = JSON.parse(h.split('body: ')[1] || '{}');
+      if (!/^\d+\.\d+$/.test(body.client_id || '')) { console.log('FAIL: client_id not per-batch random:', body.client_id); process.exitCode = 1; }
+      for (const ev of body.events || []) {
+        const allowed = ['extension_installed', 'extension_updated', 'value_delivered', 'prev_version_rating'];
+        if (!allowed.includes(ev.name)) { console.log('FAIL: banned event sent:', ev.name); process.exitCode = 1; }
+      }
+    }
+    if (consentCount !== 0) { console.log('FAIL: consent UI still present'); process.exitCode = 1; }
+    console.log(process.exitCode ? 'RESULT: FAIL' : 'RESULT: PASS');
   } finally {
     await context.close();
     rmSync(dir, { recursive: true, force: true });
