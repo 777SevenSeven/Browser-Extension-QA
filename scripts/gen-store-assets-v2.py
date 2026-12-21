@@ -376,12 +376,12 @@ def main():
         d = os.path.join(OUT_EDGE, locale)
         os.makedirs(d, exist_ok=True)
         render_preview(440, 280, PREVIEW[locale]).save(os.path.join(d, 'small-tile.png'), 'PNG')
-        render_tile(1400, 560, t).save(os.path.join(d, 'large-tile.png'), 'PNG')
+        render_preview(1400, 560, PREVIEW[locale]).save(os.path.join(d, 'large-tile.png'), 'PNG')
         # CWS promo tiles — same card, dedicated folder
         d2 = os.path.join(OUT_EDGE.replace('edge-store', 'cws-store'), locale)
         os.makedirs(d2, exist_ok=True)
         render_preview(440, 280, PREVIEW[locale]).save(os.path.join(d2, 'small-tile.png'), 'PNG')
-        render_tile(1400, 560, t).save(os.path.join(d2, 'large-tile.png'), 'PNG')
+        render_preview(1400, 560, PREVIEW[locale]).save(os.path.join(d2, 'large-tile.png'), 'PNG')
         print(f'{locale} tiles saved (edge + cws)')
 
     # Social/repo preview banner 1280x640 — same text-only treatment
