@@ -107,12 +107,12 @@ test.describe('devtools-enabler lifecycle', () => {
     server.close();
   });
 
-  test('fresh install: dormant telemetry, no enabled sites', async () => {
+  test('fresh install: consent not granted, no enabled sites', async () => {
     const enabled = await swGet(worker, 'enabledSites');
     expect(enabled ?? {}).toEqual({});
-    // Dormant: no endpoint configured → no id, no queue growth
-    expect(await swGet(worker, 'telemetryId')).toBeUndefined();
-    expect(await swGet(worker, 'telemetryQueue')).toBeUndefined();
+    // Transmission gate is consent, not endpoint config — events may queue
+    // locally (built-in GA4 MP endpoint exists) but nothing sends without it.
+    expect(await swGet(worker, 'telemetryConsent')).not.toBe(true);
   });
 
   test('enable protection on fixture → preventDefault neutralized → stats+logs recorded', async () => {
@@ -264,7 +264,7 @@ test.describe('devtools-enabler lifecycle', () => {
     await popup.close();
   });
 
-  test('telemetry: endpoint configured → events POSTed privacy-clean; dormant without endpoint', async () => {
+  test('telemetry: consent granted → events POSTed privacy-clean', async () => {
     // Local collector
     const posts = [];
     const collector = createServer((req, res) => {
@@ -275,13 +275,17 @@ test.describe('devtools-enabler lifecycle', () => {
     await new Promise((r) => collector.listen(0, '127.0.0.1', r));
     const endpoint = `http://127.0.0.1:${collector.address().port}/collect`;
 
-    // Fresh state check: still dormant
-    expect(await swGet(worker, 'telemetryId')).toBeUndefined();
+    // Consent is still required — endpoint alone must not flush
+    expect(await swGet(worker, 'telemetryConsent')).not.toBe(true);
 
-    // Enable endpoint → onChanged re-inits + flushes (empty queue, no POST expected yet)
+    // Enable endpoint → onChanged re-inits (empty flush, consent still false)
     await swSet(worker, { telemetryEndpoint: endpoint });
     await worker.evaluate(() => new Promise((r) => setTimeout(r, 400)));
     expect(posts.length).toBe(0);
+
+    // Grant consent → queued events flush to the local collector
+    await swSet(worker, { telemetryConsent: true });
+    await worker.evaluate(() => new Promise((r) => setTimeout(r, 400)));
 
     // Generate funnel events: re-enable (extension_activated) + 5 value_delivered unblocks
     const page = await context.newPage();
@@ -310,7 +314,7 @@ test.describe('devtools-enabler lifecycle', () => {
     expect(posts.length).toBeGreaterThanOrEqual(1);
     const payload = JSON.parse(posts[posts.length - 1]);
     expect(typeof payload.id).toBe('string');
-    expect(payload.id).toMatch(/^[0-9a-f-]{36}$/);
+    expect(payload.id).toMatch(/^\d+\.\d+$/); // GA4 client_id format
     expect(Array.isArray(payload.events)).toBe(true);
     const names = payload.events.map((e) => e.e);
     expect(names).toContain('value_delivered');
@@ -324,7 +328,8 @@ test.describe('devtools-enabler lifecycle', () => {
     }
     await page.close();
     collector.close();
-    await swSet(worker, { telemetryEndpoint: null });
+    // Revoke consent + drop custom endpoint so later tests can't hit real GA4
+    await swSet(worker, { telemetryConsent: false, telemetryEndpoint: null });
   });
 
   test('persistence: enabledSites + blockStats survive context restart', async () => {
