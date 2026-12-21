@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Load-time protection fixture</title></head>
+<body>
+  <h1>Load-time blocking fixture</h1>
+  <p>Simulates a site whose scripts call preventDefault at parse time —
+     the auto-mode observer should detect this without any user interaction.</p>
+  <script>
+    // Blocking scripts run before/at load: they call preventDefault on
+    // protected events immediately (synthetic events count the same way
+    // real handlers do, since the observer wraps Event.prototype).
+    window.__loadTimeBlocks = 0;
+    ['contextmenu', 'selectstart', 'copy'].forEach(function (type) {
+      var e = new Event(type, { cancelable: true });
+      e.preventDefault();
+      e.stopPropagation();
+      window.__loadTimeBlocks++;
+    });
+  </script>
+</body>
+</html>

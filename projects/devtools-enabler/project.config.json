@@ -125,6 +125,23 @@
       }
     },
     {
+      "id": "auto-mode",
+      "name": "Auto-mode — passive MAIN-world observer detects page blocking and auto-activates per-domain protection; user opt-out via AUTO_BLOCK_SITE",
+      "matrix": {
+        "rendering": true,
+        "initialState": true,
+        "activation": true,
+        "deactivation": true,
+        "interaction": true,
+        "persistence": true,
+        "isolation": true,
+        "errorHandling": true,
+        "accessibility": true,
+        "compatibility": true,
+        "regression": true
+      }
+    },
+    {
       "id": "unsupported-pages",
       "name": "Guard: no injection on chrome://, extension pages, web stores, about:",
       "matrix": {
