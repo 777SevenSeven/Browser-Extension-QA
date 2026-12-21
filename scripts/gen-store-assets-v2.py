@@ -93,10 +93,17 @@ def render_panel(W, H, eyebrow, headline, sub, chips, metrics, bullets, trust, f
     ew = d.textlength(eyebrow, font=ef)
     d.text((W - 48 - ew, 44), eyebrow, font=ef, fill=(190, 110, 0))
     y = 110 if H > 500 else 46
-    hf = font(int(H * 0.062), True)
+    # Headline is the protagonist — auto-fit as large as possible (single line preferred)
+    hf = font(int(H * 0.105), True)
+    while hf.size > 30:
+        lines = wrap(headline, hf, W - 160, d)
+        maxw = max((d.textlength(l, font=hf) for l in lines), default=0)
+        if maxw <= W - 160 and len(lines) <= 2:
+            break
+        hf = font(hf.size - 4)
     y = draw_centered(d, W, headline, y, hf, INK, W - 160)
-    y += 8
-    sf = font(int(H * 0.03))
+    y += 14
+    sf = font(int(H * 0.034))
     y = draw_centered(d, W, sub, y, sf, MUTED, W - 200)
 
     kf = font(int(H * 0.026))
@@ -110,16 +117,9 @@ def render_panel(W, H, eyebrow, headline, sub, chips, metrics, bullets, trust, f
     for c in chips:
         cx += chip(d, cx, cy, c, kf) + gap
 
-    my = cy + int(H * 0.085)
-    vf = font(int(H * 0.075), True)
-    lf = font(int(H * 0.024))
-    n = len(metrics)
-    step = (W - 200) / n
-    for i, (v, l) in enumerate(metrics):
-        metric(d, 100 + step * i + step / 2, my, v, l, vf, lf, INK if i == 0 else (190, 110, 0))
-
-    by = my + int(H * 0.16)
-    bf = font(int(H * 0.03))
+    # No metrics row — one strong title + supporting text only (store review feedback)
+    by = cy + int(H * 0.11)
+    bf = font(int(H * 0.034))
     gapb = int(H * 0.055)
     for i, b in enumerate(bullets):
         bw = d.textlength(b, font=bf)
