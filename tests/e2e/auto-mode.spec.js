@@ -314,4 +314,43 @@ test.describe('devtools-enabler auto-mode', () => {
     expect(state.detected.hosts[0]).toBe('example.com'); // sorted by lastSeen desc
     await popup.close();
   });
+
+  test('SET_AUTOMODE / ENABLE_SITE / REMOVE_SITE manage granular config', async () => {
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html`);
+
+    // SET_AUTOMODE off → autoMode=false in storage
+    let resp = await popup.evaluate(() =>
+      chrome.runtime.sendMessage({ action: 'SET_AUTOMODE', enabled: false }));
+    expect(resp.success).toBe(true);
+    expect((await swGet(worker, 'autoMode'))).toBe(false);
+
+    // ENABLE_SITE → domain protected + auto-block cleared
+    await swSet(worker, { autoBlockedSites: { 'example.com': { at: 1, source: 'user' } } });
+    resp = await popup.evaluate(() =>
+      chrome.runtime.sendMessage({ action: 'ENABLE_SITE', hostname: 'example.com' }));
+    expect(resp.success).toBe(true);
+    const enabled = await swGet(worker, 'enabledSites');
+    expect(enabled['example.com']).toBe(true);
+    const blocked = await swGet(worker, 'autoBlockedSites');
+    expect(blocked['example.com']).toBeUndefined();
+
+    // REMOVE_SITE → disabled + opted out of auto-activation
+    resp = await popup.evaluate(() =>
+      chrome.runtime.sendMessage({ action: 'REMOVE_SITE', hostname: 'example.com' }));
+    expect(resp.success).toBe(true);
+    const enabled2 = await swGet(worker, 'enabledSites');
+    expect(enabled2['example.com']).toBeUndefined();
+    const blocked2 = await swGet(worker, 'autoBlockedSites');
+    expect(blocked2['example.com']).toBeTruthy();
+
+    // GET_STATE exposes enabledHosts for the managed-sites list
+    const state = await popup.evaluate(() =>
+      new Promise((resolve) => {
+        chrome.runtime.sendMessage({ action: 'GET_STATE', tabId: 1, hostname: 'x' }, resolve);
+      }));
+    expect(Array.isArray(state.enabledHosts)).toBe(true);
+    expect(state.enabledHosts).not.toContain('example.com'); // removed above
+    await popup.close();
+  });
 });
