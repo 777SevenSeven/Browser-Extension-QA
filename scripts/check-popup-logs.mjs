@@ -93,15 +93,10 @@ const measure = async (popup, label) => {
     s['127.0.0.1'] = true;
     await chrome.storage.local.set({ enabledSites: s });
   });
-  // limpa qualquer log residual da sessão
-  const tabId = await worker.evaluate(async (part) => {
-    const tabs = await chrome.tabs.query({});
-    const t = tabs.find((x) => x.url && x.url.includes(part));
-    return t ? t.id : null;
-  }, 'protected-page');
-  await worker.evaluate(async (tabId) => {
-    await chrome.storage.session.remove(`tabLog_${tabId}`);
-  }, tabId);
+  // limpa qualquer log residual do host (logs agora são siteLog_<hostname> em local)
+  await worker.evaluate(async () => {
+    await chrome.storage.local.remove('siteLog_127.0.0.1');
+  });
 
   let popup = await openPopup(page);
   const a = await measure(popup, 'A: enabled, 0 logs');
@@ -113,32 +108,32 @@ const measure = async (popup, label) => {
   const sw2 = context.serviceWorkers().find((w) => w.url().includes(extensionId))
     ?? context.serviceWorkers()[0]
     ?? await context.waitForEvent('serviceworker', { timeout: 10000 });
-  await sw2.evaluate(async (tabId) => {
+  await sw2.evaluate(async () => {
     const evts = ['contextmenu', 'keydown', 'copy', 'selectstart', 'paste', 'contextmenu'];
     const details = ['preventDefault', 'preventDefault (Ctrl+Shift+I)', 'stopPropagation', 'preventDefault', 'stopImmediatePropagation', 'preventDefault'];
     const times = ['14:02', '14:03', '14:05', '14:07', '14:09', '14:11'];
-    await chrome.storage.session.set({
-      [`tabLog_${tabId}`]: evts.map((event, i) => ({ event, detail: details[i], time: times[i] })),
+    await chrome.storage.local.set({
+      'siteLog_127.0.0.1': evts.map((event, i) => ({ event, detail: details[i], time: times[i] })),
     });
-  }, tabId);
-  const rb = await sw2.evaluate(async (tabId) => {
-    const d = await chrome.storage.session.get(`tabLog_${tabId}`);
-    return (d[`tabLog_${tabId}`] || []).length;
-  }, tabId);
+  });
+  const rb = await sw2.evaluate(async () => {
+    const d = await chrome.storage.local.get('siteLog_127.0.0.1');
+    return (d['siteLog_127.0.0.1'] || []).length;
+  });
   console.log('[B post-seed log count]', rb);
 
   popup = await openPopup(page);
   // GET_STATE é async — espera os itens renderizarem de verdade
   await popup.waitForSelector('#activity-log .log-item', { timeout: 8000 }).catch(() => {});
   await popup.waitForTimeout(300);
-  const dbg = await popup.evaluate(async (tabId) => {
+  const dbg = await popup.evaluate(async () => {
     const t = await chrome.tabs.query({ active: true, currentWindow: true });
     const st = await new Promise((res) => chrome.runtime.sendMessage(
       { action: 'GET_STATE', tabId: t[0] && t[0].id, hostname: '127.0.0.1' },
       (s) => res(s ? { en: s.enabled, n: s.logs ? s.logs.length : -1 } : null)));
-    const d = await chrome.storage.session.get(`tabLog_${tabId}`);
-    return { active: t.map((x) => ({ id: x.id, url: x.url })), seededTabId: tabId, manual: st, storedCount: (d[`tabLog_${tabId}`] || []).length };
-  }, tabId);
+    const d = await chrome.storage.local.get('siteLog_127.0.0.1');
+    return { active: t.map((x) => ({ id: x.id, url: x.url })), manual: st, storedCount: (d['siteLog_127.0.0.1'] || []).length };
+  });
   console.log('[B debug]', JSON.stringify(dbg));
   const b = await measure(popup, 'B: enabled, 6 logs');
   await popup.screenshot({ path: join(OUT_DIR, 'logs-B-6items.png') });

@@ -80,8 +80,8 @@ const openPopup = async (targetPage) => {
     return t ? t.id : null;
   }, 'protected-page');
   await worker.evaluate(async ({ tabId }) => {
-    await chrome.storage.session.set({
-      [`tabLog_${tabId}`]: [
+    await chrome.storage.local.set({
+      'siteLog_127.0.0.1': [
         { event: 'contextmenu', detail: 'preventDefault', time: '14:02' },
         { event: 'keydown', detail: 'preventDefault (Ctrl+Shift+I)', time: '14:03' },
         { event: 'copy', detail: 'stopPropagation', time: '14:05' },

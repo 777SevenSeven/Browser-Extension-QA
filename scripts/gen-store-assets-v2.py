@@ -54,10 +54,10 @@ def draw_centered(draw, img_w, text, y, f, fill, max_w):
     return y
 
 def chip(draw, x, y, text, f, fill=INK, bg=CARD, outline=(222, 226, 234)):
-    w = draw.textlength(text, font=f) + 36
+    w = draw.textlength(text, font=f) + int(f.size * 1.3)
     h = int(f.size * 1.9)
     draw.rounded_rectangle([x, y, x + w, y + h], h // 2, fill=bg, outline=outline, width=2)
-    draw.text((x + 18, y + (h - f.size) // 2 - 2), text, font=f, fill=fill)
+    draw.text((x + int(f.size * 0.65), y + (h - f.size) // 2 - 2), text, font=f, fill=fill)
     return w
 
 def metric(draw, cx, y, value, label, vf, lf, vfill=INK):
@@ -82,160 +82,170 @@ def trust_strip(img, draw, y):
     draw.line([(W * 0.12, y), (W * 0.88, y)], fill=(230, 224, 208), width=2)
     return y + 22
 
-def render_panel(W, H, eyebrow, headline, sub, chips, metrics, bullets, trust, footer_note=None):
-    img = Image.new('RGB', (W, H), BG)
-    d = ImageDraw.Draw(img)
-    for x in range(30, W, 90):
-        for y in range(30, H, 90):
-            d.ellipse([x, y, x + 2, y + 2], fill=(238, 231, 214))
-    d.text((48, 36), '⚡ DevTools Enabler', font=font(26, True), fill=INK)
-    ef = font(17, True)
-    ew = d.textlength(eyebrow, font=ef)
-    d.text((W - 48 - ew, 44), eyebrow, font=ef, fill=(190, 110, 0))
-    y = 110 if H > 500 else 46
-    # Headline is the protagonist — auto-fit as large as possible (single line preferred)
-    hf = font(int(H * 0.105), True)
-    while hf.size > 30:
+EMOJI_FONT = r'C:/Windows/Fonts/seguisym.ttf'
+
+def render_panel(W, H, headline, sub, icon, **_):
+    # Owner directive (final): giant title + big subtitle + ONE big icon.
+    # No metrics, no chips, no body copy — all at maximum fitting size.
+    for scale in (1.0, 0.9, 0.8, 0.7, 0.6, 0.5):
+        img = Image.new('RGB', (W, H), BG)
+        d = ImageDraw.Draw(img)
+        for x in range(30, W, 90):
+            for y in range(30, H, 90):
+                d.ellipse([x, y, x + 2, y + 2], fill=(238, 231, 214))
+
+        hf = font(int(H * 0.17 * scale), True)
+        while hf.size > int(30 * scale):
+            lines = wrap(headline, hf, W - 160, d)
+            if max(d.textlength(l, font=hf) for l in lines) <= W - 160 and len(lines) <= 2:
+                break
+            hf = font(hf.size - 3)
         lines = wrap(headline, hf, W - 160, d)
-        maxw = max((d.textlength(l, font=hf) for l in lines), default=0)
-        if maxw <= W - 160 and len(lines) <= 2:
-            break
-        hf = font(hf.size - 4)
-    y = draw_centered(d, W, headline, y, hf, INK, W - 160)
-    y += 14
-    sf = font(int(H * 0.034))
-    y = draw_centered(d, W, sub, y, sf, MUTED, W - 200)
 
-    kf = font(int(H * 0.026))
-    gap = 14
-    total = sum(d.textlength(c, font=kf) + 36 for c in chips) + gap * (len(chips) - 1)
-    while total > W - 140 and kf.size > 13:
-        kf = font(kf.size - 2)
-        total = sum(d.textlength(c, font=kf) + 36 for c in chips) + gap * (len(chips) - 1)
-    cx = (W - total) / 2
-    cy = y + int(H * 0.045)
-    for c in chips:
-        cx += chip(d, cx, cy, c, kf) + gap
+        sf = font(int(hf.size * 0.9))
+        while sf.size > int(20 * scale):
+            sl = wrap(sub, sf, W - 220, d)
+            if len(sl) <= 2:
+                break
+            sf = font(sf.size - 2)
+        sl = wrap(sub, sf, W - 220, d)
 
-    # No metrics row — one strong title + supporting text only (store review feedback)
-    by = cy + int(H * 0.11)
-    bf = font(int(H * 0.034))
-    gapb = int(H * 0.055)
-    for i, b in enumerate(bullets):
-        bw = d.textlength(b, font=bf)
-        bx = (W - bw) / 2 - 26
-        yy = by + i * gapb
-        d.ellipse([bx, yy + bf.size // 2 - 5, bx + 12, yy + bf.size // 2 + 7], fill=ACCENT)
-        d.text((bx + 26, yy), b, font=bf, fill=INK)
+        ifont = ImageFont.truetype(EMOJI_FONT, int(hf.size * 1.1))
+        icon_h = int(ifont.size * 1.25)
+        title_h = len(lines) * int(hf.size * 1.32)
+        sub_h = len(sl) * int(sf.size * 1.4)
+        total = icon_h + title_h + sub_h + int(H * 0.08)
+        if total > H - 30 and scale > 0.5:
+            continue
 
-    ty = H - int(H * 0.16)
-    trust_strip(img, d, ty)
-    tf = font(int(H * 0.024), True)
-    tw = d.textlength(trust, font=tf)
-    d.text(((W - tw) / 2, ty + 14), trust, font=tf, fill=SOFT)
-    fy = ty + int(H * 0.075)
-    flag_row(img, fy, size=int(H * 0.032))
-    osf = font(int(H * 0.022))
-    ow = d.textlength(OS_LIST, font=osf)
-    d.text(((W - ow) / 2, fy + int(H * 0.045)), OS_LIST, font=osf, fill=MUTED)
-    if footer_note:
-        nf = font(int(H * 0.02))
-        nw = d.textlength(footer_note, font=nf)
-        d.text(((W - nw) / 2, H - int(H * 0.055)), footer_note, font=nf, fill=MUTED)
+        y = max(16, (H - total) / 2)
+        iw = d.textlength(icon, font=ifont)
+        d.text(((W - iw) / 2, y), icon, font=ifont, fill=ACCENT)
+        y += icon_h + int(H * 0.03)
+        for ln in lines:
+            lw = d.textlength(ln, font=hf)
+            d.text(((W - lw) / 2, y), ln, font=hf, fill=INK)
+            y += int(hf.size * 1.32)
+        y += int(H * 0.04)
+        for ln in sl:
+            lw = d.textlength(ln, font=sf)
+            d.text(((W - lw) / 2, y), ln, font=sf, fill=MUTED)
+            y += int(sf.size * 1.4)
+        return img
     return img
 
 PANEL_COPY = {
  'en': [
   dict(eyebrow='THE PROBLEM', headline='Inspect Element Not Working?',
-       sub='F12 ignored. Right-click disabled. DevTools blocked — on the sites you actually use.',
+       sub='F12 ignored. Right-click dead.',
        chips=['developer tools', 'F12', 'right-click', 'anti-debugger'],
        metrics=[(INSTALLS, 'Chrome installs'), ('3+', 'stores'), (str(N_LOCALES), 'languages'), ('~12 KB', 'size')],
        bullets=['One click restores F12 · right-click · copy · select',
                 'Neutralizes script-based anti-debugging traps',
                 'On-demand per tab — nothing runs in background'],
+       icon='⚠',
+       metric=(INSTALLS, 'Chrome installs'),
        trust='★ Featured on Softonic · Built for the community, trusted by it',
        footer_note='Open source · Local-first · Anonymous counters only'),
   dict(eyebrow='THE FIX', headline='One Click. One Tab. Done.',
-       sub='DevTools Enabler restores the tools restrictive pages take away — exactly where you need them.',
+       sub='Instant — click again to revert.',
        chips=['one-click activation', 'per-tab control', 'Manifest V3'],
        metrics=[(INSTALLS, 'installs'), ('1,800+', 'users reached'), ('4', 'OS platforms'), ('100%', 'free')],
        bullets=['Click the toolbar icon on any restricted tab',
                 'Tab reloads once — tools are back instantly',
                 'Click again to hand control back to the site'],
+       icon='⚡',
+       metric=('1', 'click per tab'),
        trust='★ Featured on Softonic · Built for the community, trusted by it',
        footer_note='Open source · Local-first · Anonymous counters only'),
   dict(eyebrow='WHAT IT RESTORES', headline='Everything Restrictive Pages Block',
-       sub='Context menu, text selection, copying, developer shortcuts — recovered per tab.',
+       sub='Menu, copy, select, shortcuts.',
        chips=['context menu', 'text selection', 'copy', 'keyboard shortcuts'],
        metrics=[('4+', 'interaction types'), ('5', 'restore signals'), ('0', 'accounts needed'), ('0', 'cookies')],
        bullets=['Right-click & Inspect Element back',
                 'Select and copy text again',
                 'F12 / Ctrl+U / developer shortcuts work'],
+       icon='✓',
+       metric=('5', 'signals restored'),
        trust='★ Featured on Softonic · Built for the community, trusted by it',
        footer_note='Open source · Local-first · Anonymous counters only'),
   dict(eyebrow='WHY IT\'S DIFFERENT', headline='Small. Focused. Honest.',
-       sub='A specialized utility, not a bloated suite — built for real browsing.',
+       sub='~12 KB · zero background footprint.',
        chips=['~12 KB', 'on-demand only', 'visible status', 'open source'],
        metrics=[('~12 KB', 'packaged size'), ('MV3', 'manifest'), (str(N_LOCALES), 'UI languages'), ('4', 'stores listed')],
        bullets=['Camouflaged icon — sites can\'t easily detect it',
                 'Clear ON/OFF status indicator in the toolbar',
                 'No background footprint until you activate it'],
+       icon='◆',
+       metric=('~12 KB', 'size'),
        trust='★ Featured on Softonic · Built for the community, trusted by it',
        footer_note='Open source · Local-first · Anonymous counters only'),
   dict(eyebrow='PRIVATE BY DESIGN', headline='Local-First. Anonymous Only.',
-       sub='No accounts, no tracking, no browsing data. Only anonymous counters ever leave your device.',
+       sub='No IDs. No URLs. No cookies.',
        chips=['no user ID', 'no URLs collected', 'anonymous counters', 'no cookies'],
        metrics=[('0', 'identifiers stored'), ('0', 'URLs sent'), ('3', 'anonymous counters'), ('HTTPS', 'in transit')],
        bullets=['Sends only install/update, value & rating counters',
                 'Random ID per batch — events can\'t be linked',
                 'Full privacy policy publicly available'],
+       icon='●',
+       metric=('0', 'identifiers stored'),
        trust='★ Featured on Softonic · Built for the community, trusted by it',
        footer_note='Privacy policy: 777sevenseven.github.io/DevToolsEnabler/privacy/'),
  ],
  'pt-BR': [
   dict(eyebrow='O PROBLEMA', headline='Não Consegue Inspecionar Elemento?',
-       sub='F12 ignorado. Clique direito desativado. DevTools bloqueado — nos sites que você realmente usa.',
+       sub='F12 morto. Clique direito off.',
        chips=['ferramentas de desenvolvedor', 'F12', 'clique direito', 'anti-debugger'],
        metrics=[(INSTALLS, 'instalações Chrome'), ('3+', 'lojas'), (str(N_LOCALES), 'idiomas'), ('~12 KB', 'tamanho')],
        bullets=['Um clique restaura F12 · clique direito · copiar · selecionar',
                 'Neutraliza armadilhas anti-debugging baseadas em script',
                 'Sob demanda por aba — nada roda em segundo plano'],
+       icon='⚠',
+       metric=(INSTALLS, 'instalações Chrome'),
        trust='★ Destaque na Softonic · Feito para a comunidade e confiado por ela',
        footer_note='Open source · Local-first · Só contadores anônimos'),
   dict(eyebrow='A SOLUÇÃO', headline='Um Clique. Uma Aba. Pronto.',
-       sub='O DevTools Enabler restaura as ferramentas que páginas restritivas tiram — exatamente onde você precisa.',
+       sub='Instantâneo — desfaça quando quiser.',
        chips=['ativação com um clique', 'controle por aba', 'Manifest V3'],
        metrics=[(INSTALLS, 'instalações'), ('1.800+', 'usuários alcançados'), ('4', 'sistemas'), ('100%', 'grátis')],
        bullets=['Clique no ícone da barra em qualquer aba restrita',
                 'A aba recarrega uma vez — ferramentas voltam na hora',
                 'Clique de novo para devolver o controle ao site'],
+       icon='⚡',
+       metric=('1', 'clique por aba'),
        trust='★ Destaque na Softonic · Feito para a comunidade e confiado por ela',
        footer_note='Open source · Local-first · Só contadores anônimos'),
   dict(eyebrow='O QUE ELE RESTAURA', headline='Tudo Que Páginas Restritivas Bloqueiam',
-       sub='Menu de contexto, seleção de texto, cópia, atalhos de desenvolvedor — recuperados por aba.',
+       sub='Menu, cópia, seleção, atalhos.',
        chips=['menu de contexto', 'seleção de texto', 'copiar', 'atalhos de teclado'],
        metrics=[('4+', 'tipos de interação'), ('5', 'sinais restaurados'), ('0', 'contas necessárias'), ('0', 'cookies')],
        bullets=['Clique direito e Inspecionar Elemento de volta',
                 'Selecione e copie texto novamente',
                 'F12 / Ctrl+U / atalhos de desenvolvedor funcionam'],
+       icon='✓',
+       metric=('5', 'sinais restaurados'),
        trust='★ Destaque na Softonic · Feito para a comunidade e confiado por ela',
        footer_note='Open source · Local-first · Só contadores anônimos'),
   dict(eyebrow='POR QUE É DIFERENTE', headline='Pequena. Focada. Honesta.',
-       sub='Um utilitário especializado, não uma suíte inchada — feito para navegação real.',
+       sub='~12 KB · zero pegada em segundo plano.',
        chips=['~12 KB', 'só sob demanda', 'status visível', 'open source'],
        metrics=[('~12 KB', 'tamanho empacotado'), ('MV3', 'manifest'), (str(N_LOCALES), 'idiomas de UI'), ('4', 'lojas listadas')],
        bullets=['Ícone camuflado — sites não detectam facilmente',
                 'Indicador claro de status LIGADO/DESLIGADO na barra',
                 'Zero pegada em segundo plano até você ativar'],
+       icon='◆',
+       metric=('~12 KB', 'tamanho'),
        trust='★ Destaque na Softonic · Feito para a comunidade e confiado por ela',
        footer_note='Open source · Local-first · Só contadores anônimos'),
   dict(eyebrow='PRIVACIDADE', headline='Local-First. Só Anônimo.',
-       sub='Sem contas, sem rastreamento, sem dados de navegação. Só contadores anônimos saem do seu dispositivo.',
+       sub='Sem IDs. Sem URLs. Sem cookies.',
        chips=['sem ID de usuário', 'sem URLs coletadas', 'contadores anônimos', 'sem cookies'],
        metrics=[('0', 'identificadores'), ('0', 'URLs enviadas'), ('3', 'contadores anônimos'), ('HTTPS', 'em trânsito')],
        bullets=['Envia apenas contadores de instalação, valor e avaliação',
                 'ID aleatório por lote — eventos não podem ser ligados',
                 'Política de privacidade pública disponível'],
+       icon='●',
+       metric=('0', 'identificadores'),
        trust='★ Destaque na Softonic · Feito para a comunidade e confiado por ela',
        footer_note='Política de privacidade: 777sevenseven.github.io/DevToolsEnabler/privacy/'),
  ],
@@ -244,13 +254,13 @@ PANEL_COPY = {
 TILES = {
  'en': dict(
    headline='Inspect Element Not Working?',
-   sub='Restore F12, right-click & DevTools — one click, per tab.',
+   sub='One click, per tab — instantly reversible.',
    chips=['developer tools', 'anti-debugger', 'one-click', 'open source'],
    metric=(INSTALLS, 'Chrome installs'),
    trust='★ Featured on Softonic · Built for the community, trusted by it'),
  'pt-BR': dict(
    headline='Não Consegue Inspecionar Elemento?',
-   sub='Restaure F12, clique direito e DevTools — um clique, por aba.',
+   sub='Um clique, por aba — reversível na hora.',
    chips=['ferramentas dev', 'anti-debugger', 'um clique', 'open source'],
    metric=(INSTALLS, 'instalações Chrome'),
    trust='★ Destaque na Softonic · Feito para a comunidade e confiado por ela'),
@@ -262,11 +272,11 @@ PREVIEW = {
  'en': dict(
    big='F12 NOT WORKING?',
    big2='RIGHT-CLICK DEAD?',
-   sub='DevTools Enabler restores them — one click, per tab.'),
+   sub='A Solution'),
  'pt-BR': dict(
    big='F12 NÃO FUNCIONA?',
    big2='CLIQUE DIREITO TAMBÉM?',
-   sub='O DevTools Enabler restaura tudo — um clique, por aba.'),
+   sub='A Solução'),
 }
 
 def render_preview(W, H, p):
@@ -278,18 +288,20 @@ def render_preview(W, H, p):
     d.text((20, 16), '⚡ DevTools Enabler', font=font(13, True), fill=(150, 158, 175))
     # giant bold lines, auto-fit to width
     f = font(int(H * 0.30), True)
-    while (d.textlength(p['big'], font=f) > W - 36 or d.textlength(p['big2'], font=f) > W - 36) and f.size > 18:
+    while ((d.textlength(p['big'], font=f) > W - 36 or d.textlength(p['big2'], font=f) > W - 36
+            or f.size * 1.35 * 3 > H * 0.94) and f.size > 18):
         f = font(f.size - 2)
-    y = (H - (f.size * 1.35 * 2 + int(H * 0.11))) / 2
+    y = (H - (f.size * 1.35 * 3)) / 2
     for ln, col in ((p['big'], (255, 255, 255)), (p['big2'], ACCENT)):
         d.text(((W - d.textlength(ln, font=f)) / 2, y), ln, font=f, fill=col)
         y += int(f.size * 1.35)
-    sf = font(int(H * 0.075))
+    # Subtitle nearly as large as the title (owner directive: ~title size - few px)
+    sf = font(max(14, f.size - 4), True)
     sw = d.textlength(p['sub'], font=sf)
-    while sw > W - 36 and sf.size > 10:
+    while sw > W - 36 and sf.size > 14:
         sf = font(sf.size - 1)
         sw = d.textlength(p['sub'], font=sf)
-    d.text(((W - sw) / 2, y + 10), p['sub'], font=sf, fill=(190, 197, 214))
+    d.text(((W - sw) / 2, y + int(H * 0.01)), p['sub'], font=sf, fill=(255, 255, 255))
     return img
 
 def render_tile(W, H, t):
