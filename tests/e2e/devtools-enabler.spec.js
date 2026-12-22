@@ -132,11 +132,11 @@ test.describe('devtools-enabler lifecycle', () => {
     const r2 = await probeEvent(page, 'keydown');
     expect(r2.defaultPrevented).toBe(false);
 
-    // LOG_ACTIVITY → tabLogs (session) + blockStats (local)
+    // LOG_ACTIVITY → tabLog_<tabId> (session, uma chave por aba) + blockStats (local)
     await page.waitForTimeout(500);
     const tabId = await findTabId(worker, 'protected-page');
-    const logs = await swSessionGet(worker, 'tabLogs');
-    expect(logs && logs[tabId] && logs[tabId].length).toBeGreaterThanOrEqual(2);
+    const tabLogs = await swSessionGet(worker, `tabLog_${tabId}`);
+    expect(Array.isArray(tabLogs) && tabLogs.length).toBeGreaterThanOrEqual(2);
     const stats = await swGet(worker, 'blockStats');
     expect(stats['127.0.0.1'].total).toBeGreaterThanOrEqual(2);
     expect(stats['127.0.0.1'].events.contextmenu).toBeGreaterThanOrEqual(1);
@@ -346,8 +346,8 @@ test.describe('devtools-enabler lifecycle', () => {
     const stats = await swGet(w2, 'blockStats');
     expect(stats['persist.test'].total).toBe(7);
     // session logs must NOT survive (session storage clears)
-    const logs = await swSessionGet(w2, 'tabLogs');
-    expect(logs ?? {}).toEqual({});
+    const sessionData = await swSessionGet(w2, null);
+    expect(Object.keys(sessionData || {}).filter((k) => k.startsWith('tabLog_'))).toEqual([]);
     await ctx2.context.close();
     // relaunch for afterAll symmetry (context var already closed — nothing to do)
     context = null;

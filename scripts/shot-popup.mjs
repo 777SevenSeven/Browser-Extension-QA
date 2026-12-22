@@ -81,16 +81,14 @@ const openPopup = async (targetPage) => {
   }, 'protected-page');
   await worker.evaluate(async ({ tabId }) => {
     await chrome.storage.session.set({
-      tabLogs: {
-        [tabId]: [
-          { event: 'contextmenu', detail: 'preventDefault', time: '14:02' },
-          { event: 'keydown', detail: 'preventDefault (Ctrl+Shift+I)', time: '14:03' },
-          { event: 'copy', detail: 'stopPropagation', time: '14:05' },
-          { event: 'selectstart', detail: 'preventDefault', time: '14:07' },
-          { event: 'paste', detail: 'stopImmediatePropagation', time: '14:09' },
-          { event: 'contextmenu', detail: 'preventDefault', time: '14:11' },
-        ],
-      },
+      [`tabLog_${tabId}`]: [
+        { event: 'contextmenu', detail: 'preventDefault', time: '14:02' },
+        { event: 'keydown', detail: 'preventDefault (Ctrl+Shift+I)', time: '14:03' },
+        { event: 'copy', detail: 'stopPropagation', time: '14:05' },
+        { event: 'selectstart', detail: 'preventDefault', time: '14:07' },
+        { event: 'paste', detail: 'stopImmediatePropagation', time: '14:09' },
+        { event: 'contextmenu', detail: 'preventDefault', time: '14:11' },
+      ],
     });
   }, { tabId });
   const popup = await openPopup(page);
